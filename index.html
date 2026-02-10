@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="ja">
+<!-- 
+    === MICRO ECOSYSTEM: GROWTH (v3.0) ===
+    
+    [概要]
+    手描きの線画から3D生物を生成し、自律的な行動（捕食、友好、求愛、繁殖）を観察するシミュレーションゲーム。
+    
+    [主な機能] (v3.0 Update)
+    1.  描画機能: Canvas入力 -> 画像処理 -> 3D化。
+    2.  生態系AI: 捕食、友好、求愛、繁殖。
+    3.  環境: 木などの装飾追加。
+    4.  コレクション: お気に入りの生物を保存・呼び出し可能。
+    5.  リファクタリング: JSロジックをモジュール化。
+-->
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Micro Ecosystem: Growth</title>
+
+    <!-- PWA Manifest (Inline Data URI) -->
+    <link rel="manifest"
+        href='data:application/manifest+json;base64,ewogICJuYW1lIjogIk1pY3JvIEVjb3N5c3RlbTogR3Jvd3RoIiwKICAic2hvcnRfbmFtZSI6ICJNaWNyb0VjbyIsCiAgInN0YXJ0X3VybCI6ICIuL2luZGV4Lmh0bWwiLAogICJkaXNwbGF5IjogInN0YW5kYWxvbmUiLAogICJiYWNrZ3JvdW5kX2NvbG9yIjogIiMxMTExMTEiLAogICJ0aGVtZV9jb2xvciI6ICIjNDQ0NDQ0IiwKICAib3JpZW50YXRpb24iOiAiYW55IiwKICAiaWNvbnMiOiBbCiAgICB7CiAgICAgICJzcmMiOiAiaWNvbi5wbmciLAogICAgICAic2l6ZXMiOiAiMTkyeDE5MiIsCiAgICAgICJ0eXBlIjogImltYWdlL3BuZyIKICAgIH0sCiAgICB7CiAgICAgICAgInNyYyI6ICJpY29uLnBuZyIsCiAgICAgICAgInNpemVzIjogIjUxMng1MTIiLAogICAgICAgICJ0eXBlIjogImltYWdlL3BuZyIKICAgIH0KICBdCn0='>
+
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            background: #111;
+            color: white;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #f0f0f0;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #draw-canvas {
+            border: 2px solid #ccc;
+            cursor: crosshair;
+            touch-action: none;
+            background: #fff;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
+            border-radius: 16px;
+        }
+
+        .ui-panel {
+            position: absolute;
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        .interactive {
+            pointer-events: auto;
+            cursor: pointer;
+        }
+
+        #start-ui {
+            text-align: center;
+            color: #444;
+        }
+
+        h1 {
+            margin-bottom: 10px;
+            font-size: 1.2rem;
+        }
+
+        p {
+            font-size: 0.8rem;
+            color: #666;
+            margin-bottom: 20px;
+        }
+
+        #name-input {
+            padding: 8px 12px;
+            font-size: 1rem;
+            border-radius: 4px;
+            border: 1px solid #ccc;
+            margin-bottom: 15px;
+            width: 200px;
+            text-align: center;
+        }
+
+        button {
+            background: #444;
+            color: white;
+            border: none;
+            padding: 10px 24px;
+            font-size: 0.9rem;
+            border-radius: 20px;
+            transition: all 0.2s;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+            outline: none;
+        }
+
+        button:active {
+            transform: scale(0.95);
+        }
+
+        #clear-btn {
+            background: #999;
+            margin-right: 10px;
+        }
+
+        #game-ui {
+            display: none;
+            width: 100%;
+            height: 100%;
+        }
+
+        #stats-panel {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(20, 20, 20, 0.85);
+            padding: 15px;
+            border-radius: 12px;
+            width: 200px;
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transform: scale(0.9);
+            opacity: 0;
+            transition: opacity 0.3s, transform 0.3s;
+            pointer-events: none;
+            color: #eee;
+        }
+
+        #stats-panel.visible {
+            opacity: 1;
+            transform: scale(1);
+            pointer-events: auto;
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 6px;
+            font-size: 0.85rem;
+        }
+
+        .stat-label {
+            color: #aaa;
+        }
+
+        .bar-bg {
+            width: 100%;
+            height: 4px;
+            background: #444;
+            border-radius: 2px;
+            margin-top: 2px;
+            overflow: hidden;
+        }
+
+        .bar-fill {
+            height: 100%;
+            background: #fff;
+            transition: width 0.3s;
+        }
+
+        #camera-reset-btn {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.9);
+            color: #333;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+            font-size: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: none;
+        }
+
+        #notification {
+            position: absolute;
+            top: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.9);
+            color: #333;
+            padding: 8px 20px;
+            border-radius: 20px;
+            font-size: 0.9rem;
+            font-weight: bold;
+            opacity: 0;
+            transition: opacity 0.5s;
+            pointer-events: none;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            z-index: 100;
+        }
+
+        /* Collection UI Styles */
+        #collection-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: #333;
+            color: #fff;
+            border: 1px solid #555;
+            border-radius: 20px;
+            padding: 8px 16px;
+            cursor: pointer;
+            transition: all 0.2s;
+            z-index: 100;
+        }
+
+        #collection-btn:hover {
+            background: #444;
+        }
+
+        #collection-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 200;
+            justify-content: center;
+            align-items: center;
+            pointer-events: auto;
+        }
+
+        .modal-content {
+            background: #222;
+            color: #eee;
+            padding: 20px;
+            border-radius: 10px;
+            width: 80%;
+            max-width: 500px;
+            max-height: 80vh;
+            overflow-y: auto;
+            position: relative;
+            border: 1px solid #444;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+
+        .close-btn {
+            position: absolute;
+            top: 10px;
+            right: 15px;
+            cursor: pointer;
+            font-size: 24px;
+            color: #aaa;
+        }
+
+        .close-btn:hover {
+            color: #fff;
+        }
+
+        #save-btn {
+            margin-top: 10px;
+            width: 100%;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 8px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            display: none;
+            /* Hidden by default until stats shown */
+        }
+
+        #save-btn:hover {
+            background: #45a049;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="canvas-container">
+        <div id="start-ui">
+            <h1>どんな生き物にする？</h1>
+            <p>黒い線で描いてみて。<br>丸っぽく3Dになるよ。</p>
+            <input type="text" id="name-input" placeholder="名前 (最大5文字)" maxlength="5"><br>
+            <canvas id="draw-canvas" width="300" height="300"></canvas>
+            <div style="margin-top: 20px;">
+                <button id="clear-btn" class="interactive">描き直す</button>
+                <button id="start-btn" class="interactive">命を吹き込む</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-ui" class="ui-panel">
+        <button id="collection-btn" class="interactive" onclick="openCollectionModal()">コレクション</button>
+
+        <div id="stats-panel" class="interactive">
+            <div class="stat-row"><span class="stat-label">NAME</span><span class="stat-val" id="st-name"
+                    style="font-weight:bold; color:#fff;">---</span></div>
+            <div class="stat-row"><span class="stat-label">TYPE</span><span class="stat-val" id="st-type">---</span>
+            </div>
+            <div class="stat-row"><span class="stat-label">性格</span><span class="stat-val" id="st-pers">---</span></div>
+            <!-- Updated HP label from HP to 生命力 -->
+            <div class="stat-row"><span class="stat-label">生命力</span><span class="stat-val" id="st-hp">100</span></div>
+            <div class="bar-bg">
+                <div class="bar-fill" id="bar-hp" style="width: 100%; background: #ff6b6b;"></div>
+            </div>
+            <div class="stat-row"><span class="stat-label">仲間番号</span><span class="stat-val" id="st-group">0</span>
+            </div>
+
+            <!-- Friendship Gauge -->
+            <div class="stat-row"><span class="stat-label">友好</span><span class="stat-val" id="st-friend">0</span></div>
+            <div class="bar-bg">
+                <div class="bar-fill" id="bar-friend" style="width: 0%; background: #44ff44;"></div>
+            </div>
+
+            <!-- Courtship Gauge -->
+            <div class="stat-row"><span class="stat-label">求愛</span><span class="stat-val" id="st-love">0</span></div>
+            <div class="bar-bg">
+                <div class="bar-fill" id="bar-love" style="width: 0%; background: #ff69b4;"></div>
+            </div>
+
+            <div style="height: 10px;"></div>
+            <div class="stat-row"><span class="stat-label">攻撃</span><span class="stat-val" id="st-atk">0</span></div>
+            <div class="stat-row"><span class="stat-label">防御</span><span class="stat-val" id="st-def">0</span></div>
+            <div class="stat-row"><span class="stat-label">繁殖</span><span class="stat-val" id="st-rep">0</span></div>
+
+            <!-- Save Button -->
+            <button id="save-btn" onclick="saveToCollection()">この生物を保存</button>
+        </div>
+
+        <button id="camera-reset-btn" class="interactive">◉</button>
+        <div id="notification">メッセージ</div>
+
+        <!-- Collection Modal -->
+        <div id="collection-modal">
+            <div class="modal-content">
+                <span class="close-btn" onclick="closeCollectionModal()">&times;</span>
+                <h2>保存された生物</h2>
+                <div id="collection-list">
+                    <!-- List items will be injected here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <script src="js/utils.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/creature.js"></script>
+    <script src="js/world.js"></script>
+    <script src="js/storage.js"></script>
+    <script src="js/main.js"></script>
+</body>
+
+</html>
